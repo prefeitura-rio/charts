@@ -1,7 +1,7 @@
 apiVersion: v2
 name: otel-gateway
 description: OpenTelemetry collector with a Tailscale userspace sidecar that exports telemetry to a collector on the tailnet
-version: 1.0.0
+version: 0.1.0
 appVersion: "0.166.0"
 type: application
 keywords:
