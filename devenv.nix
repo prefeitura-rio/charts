@@ -46,7 +46,7 @@ in
   '';
 
   tasks = {
-    "ci:title".exec = "cog verify \"$TITLE\"";
+    "ci:title".exec = "git config user.name ci && git config user.email ci@localhost && cog verify \"$TITLE\"";
     "ci:release".exec = "nu scripts/ci.nu release";
   };
 }
