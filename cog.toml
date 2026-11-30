@@ -1,0 +1,55 @@
+skip_ci = "[skip ci]"
+ignore_merge_commits = true
+monorepo_version_separator = "-v"
+generate_mono_repository_global_tag = false
+
+[monorepo.packages.base-chart]
+path = "charts/base-chart"
+changelog_path = "charts/base-chart/CHANGELOG.md"
+pre_bump_hooks = [
+  "nu $(git rev-parse --show-toplevel)/scripts/ci.nu prepare {{version}}",
+]
+
+[monorepo.packages.cloudsql-proxy]
+path = "charts/cloudsql-proxy"
+changelog_path = "charts/cloudsql-proxy/CHANGELOG.md"
+pre_bump_hooks = [
+  "nu $(git rev-parse --show-toplevel)/scripts/ci.nu prepare {{version}}",
+]
+
+[monorepo.packages.midpoint]
+path = "charts/midpoint"
+changelog_path = "charts/midpoint/CHANGELOG.md"
+pre_bump_hooks = [
+  "nu $(git rev-parse --show-toplevel)/scripts/ci.nu prepare {{version}}",
+]
+
+[monorepo.packages.otel-gateway]
+path = "charts/otel-gateway"
+changelog_path = "charts/otel-gateway/CHANGELOG.md"
+pre_bump_hooks = [
+  "nu $(git rev-parse --show-toplevel)/scripts/ci.nu prepare {{version}}",
+]
+
+[monorepo.packages.sequin]
+path = "charts/sequin"
+changelog_path = "charts/sequin/CHANGELOG.md"
+pre_bump_hooks = [
+  "nu $(git rev-parse --show-toplevel)/scripts/ci.nu prepare {{version}}",
+]
+
+[monorepo.packages.typesense]
+path = "charts/typesense"
+changelog_path = "charts/typesense/CHANGELOG.md"
+pre_bump_hooks = [
+  "nu $(git rev-parse --show-toplevel)/scripts/ci.nu prepare {{version}}",
+]
+
+[commit_types]
+chore = { omit_from_changelog = true }
+docs = { omit_from_changelog = true }
+refactor = { omit_from_changelog = true }
+revert = { omit_from_changelog = true }
+test = { omit_from_changelog = true }
+feat = { changelog_title = "Features" }
+fix = { changelog_title = "Fixes" }

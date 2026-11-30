@@ -1,0 +1,13 @@
+[rules]
+# The commands pass each typed flag a value in every call, so the null check adds noise.
+check_typed_flag_before_use = "off"
+# A command that reads data and then writes it is common in the script, and a split adds a helper for no gain.
+dont_mix_different_effects = "off"
+# A command prints for a person and returns the data for the next step by design.
+print_and_return_data = "off"
+# The pipeline discards the output of an external command on purpose.
+redundant_ignore = "off"
+# The quotes mark a text that has a dash, a slash or a colon, so it reads as text.
+string_may_be_bare = "off"
+# The error of an external command stops the script, and `checked` reports it.
+unhandled_external_error = "off"

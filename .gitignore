@@ -42,3 +42,6 @@ bin
 cr
 /.devenv
 /.pre-commit-config.yaml
+
+# Output of scripts/ci.nu release
+/packaged/

@@ -25,14 +25,14 @@ helm pull oci://ghcr.io/prefeitura-rio/charts/<chart-name> --version <version>
 ## Development
 
 ```bash
-# Enter development environment (Nix)
-nix develop
+# Enter the development environment (Nix)
+devenv shell
 
-# Lint all charts
-devenv tasks run helm:lint
+# Lint and unit-test every chart
+devenv test
 
-# Run unit tests for all charts
-devenv tasks run helm:test
+# Show the next version of one chart
+cog bump --package <chart> --auto --dry-run
 ```
 
 ## Contributing
@@ -40,7 +40,7 @@ devenv tasks run helm:test
 1. Fork and create a feature branch
 2. Make changes and ensure tests pass
 3. Update documentation
-4. Submit a pull request with a commit message starting with `<chart-name>:` (or `<type>(<chart-name>):`, e.g. `feat(base-chart): ...`) to trigger a release
+4. Submit a pull request with a [Conventional Commit](https://www.conventionalcommits.org/) title, such as `feat(base-chart): add probes`. A `feat` or `fix` that changes a chart releases it when the PR merges
 
 Follow [Helm best practices](https://helm.sh/docs/chart_best_practices/) and [SemVer](https://semver.org/) for versioning.
 
