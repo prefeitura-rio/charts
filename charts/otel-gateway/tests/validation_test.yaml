@@ -1,0 +1,43 @@
+suite: value validation
+templates:
+  - configmap.yaml
+values:
+  - base-values.yaml
+tests:
+  - it: fails without a tailscale hostname
+    set:
+      tailscale.hostname: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: tailscale.hostname is required
+  - it: fails without an export endpoint
+    set:
+      export.endpoint: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: export.endpoint is required
+  - it: fails with an unknown protocol
+    set:
+      export.protocol: udp
+    asserts:
+      - failedTemplate:
+          errorMessage: export.protocol must be grpc or http
+  - it: fails without an auth key source
+    set:
+      tailscale.authKey.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: set tailscale.authKey.existingSecret or tailscale.authKey.value
+  - it: fails with two auth key sources
+    set:
+      tailscale.authKey.value: tskey-x
+    asserts:
+      - failedTemplate:
+          errorMessage: set only one of tailscale.authKey.existingSecret and tailscale.authKey.value
+  - it: fails with no otlp receiver
+    set:
+      receivers.otlp.grpc.enabled: false
+      receivers.otlp.http.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: enable at least one OTLP receiver protocol

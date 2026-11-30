@@ -1,0 +1,135 @@
+{{- $proxy := printf "localhost:%v" .Values.tailscale.proxyPort }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "otel-gateway.fullname" . }}
+  labels:
+    {{- include "otel-gateway.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.collector.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "otel-gateway.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include "otel-gateway.config" . | sha256sum }}
+        {{- with .Values.collector.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "otel-gateway.selectorLabels" . | nindent 8 }}
+        {{- with .Values.collector.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "otel-gateway.serviceAccountName" . }}
+      automountServiceAccountToken: {{ or .Values.serviceAccount.automount (ne (include "otel-gateway.needsRbac" .) "") }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: {{ include "otel-gateway.collectorImage" . | quote }}
+          imagePullPolicy: {{ .Values.collector.image.pullPolicy }}
+          args:
+            - --config=/etc/otelcol/config.yaml
+          env:
+            - name: HTTPS_PROXY
+              value: http://{{ $proxy }}
+            - name: HTTP_PROXY
+              value: http://{{ $proxy }}
+            - name: NO_PROXY
+              value: $(KUBERNETES_SERVICE_HOST),localhost,127.0.0.1,.svc,.cluster.local
+            {{- with .Values.collector.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            {{- if .Values.receivers.otlp.grpc.enabled }}
+            - name: otlp-grpc
+              containerPort: 4317
+            {{- end }}
+            {{- if .Values.receivers.otlp.http.enabled }}
+            - name: otlp-http
+              containerPort: 4318
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 13133
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 13133
+          resources:
+            {{- toYaml .Values.collector.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+              readOnly: true
+        - name: tailscale
+          image: {{ include "otel-gateway.tailscaleImage" . | quote }}
+          imagePullPolicy: {{ .Values.tailscale.image.pullPolicy }}
+          env:
+            - name: TS_USERSPACE
+              value: "true"
+            - name: TS_KUBE_SECRET
+              value: ""
+            - name: TS_STATE_DIR
+              value: /tmp/tailscale
+            - name: TS_SOCKET
+              value: /tmp/tailscaled.sock
+            - name: TS_HOSTNAME
+              value: {{ .Values.tailscale.hostname | quote }}
+            - name: TS_EXTRA_ARGS
+              value: --advertise-tags={{ .Values.tailscale.tags }}
+            - name: TS_OUTBOUND_HTTP_PROXY_LISTEN
+              value: {{ $proxy | quote }}
+            - name: TS_ENABLE_HEALTH_CHECK
+              value: "true"
+            - name: TS_LOCAL_ADDR_PORT
+              value: 0.0.0.0:{{ .Values.tailscale.healthPort }}
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "otel-gateway.authSecretName" . }}
+                  key: {{ .Values.tailscale.authKey.key }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.tailscale.healthPort }}
+          resources:
+            {{- toYaml .Values.tailscale.resources | nindent 12 }}
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tailscale-state
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "otel-gateway.fullname" . }}
+        - name: tailscale-state
+          emptyDir: {}
+      {{- with .Values.collector.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.collector.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.collector.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

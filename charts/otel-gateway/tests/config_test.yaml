@@ -1,0 +1,85 @@
+suite: collector config
+templates:
+  - configmap.yaml
+values:
+  - base-values.yaml
+tests:
+  - it: exports with grpc by default
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp/signoz:"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "endpoint: collector.example.ts.net:4317"
+  - it: exports with http through the proxy url
+    set:
+      export.protocol: http
+      export.endpoint: collector.example.ts.net:4318
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlphttp/signoz:"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "proxy_url: http://127.0.0.1:1055"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "endpoint: http://collector.example.ts.net:4318"
+  - it: keeps only the enabled signals
+    set:
+      export.signals.traces: false
+      export.signals.logs: false
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "metrics:"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "traces:\\n"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "logs:\\n"
+  - it: adds the resource attributes
+    set:
+      resourceAttributes:
+        k8s.cluster.name: test-cluster
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "k8s.cluster.name"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "test-cluster"
+  - it: adds the k8sattributes processor and the cluster receiver
+    set:
+      k8sAttributes.enabled: true
+      clusterMetrics.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "k8sattributes:"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "k8s_cluster:"
+  - it: adds a prometheus scrape job to the metrics pipeline
+    set:
+      receivers.prometheusScrapeConfigs:
+        - job_name: api
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "job_name: api"
+  - it: merges extraConfig over the generated config
+    set:
+      extraConfig:
+        extensions:
+          pprof:
+            endpoint: 0.0.0.0:1777
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "pprof:"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "health_check:"

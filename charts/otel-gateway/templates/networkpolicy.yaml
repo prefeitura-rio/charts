@@ -1,0 +1,30 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "otel-gateway.fullname" . }}-ingress
+  labels:
+    {{- include "otel-gateway.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "otel-gateway.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        {{- if .Values.receivers.otlp.grpc.enabled }}
+        - port: 4317
+          protocol: TCP
+        {{- end }}
+        {{- if .Values.receivers.otlp.http.enabled }}
+        - port: 4318
+          protocol: TCP
+        {{- end }}
+      from:
+        {{- range .Values.networkPolicy.allowedNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . | quote }}
+        {{- end }}
+{{- end }}

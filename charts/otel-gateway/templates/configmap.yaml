@@ -1,0 +1,10 @@
+{{- include "otel-gateway.validate" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "otel-gateway.fullname" . }}
+  labels:
+    {{- include "otel-gateway.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "otel-gateway.config" . | nindent 4 }}
