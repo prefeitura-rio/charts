@@ -1,0 +1,6 @@
+tailscale:
+  hostname: test-node
+  authKey:
+    existingSecret: ts-auth
+export:
+  endpoint: collector.example.ts.net:4317

@@ -1,0 +1,97 @@
+suite: deployment and sidecar
+templates:
+  - deployment.yaml
+  - configmap.yaml
+values:
+  - base-values.yaml
+tests:
+  - it: runs the collector and the tailscale sidecar
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: collector
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: tailscale
+  - it: starts tailscale in userspace mode with the hostname and tags
+    template: deployment.yaml
+    set:
+      tailscale.tags: tag:k8s-test
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: TS_USERSPACE
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: TS_HOSTNAME
+            value: test-node
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: TS_EXTRA_ARGS
+            value: --advertise-tags=tag:k8s-test
+  - it: reads the auth key from the named secret
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: TS_AUTHKEY
+            valueFrom:
+              secretKeyRef:
+                name: ts-auth
+                key: TS_AUTHKEY
+  - it: sends the collector exports through the sidecar proxy
+    template: deployment.yaml
+    set:
+      tailscale.proxyPort: 1099
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTPS_PROXY
+            value: http://localhost:1099
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: TS_OUTBOUND_HTTP_PROXY_LISTEN
+            value: localhost:1099
+  - it: uses the tailscale version from the values
+    template: deployment.yaml
+    set:
+      tailscale.image.tag: v9.9.9
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].image
+          value: tailscale/tailscale:v9.9.9
+  - it: lets a full image reference win over the repository and the tag
+    template: deployment.yaml
+    set:
+      tailscale.image.fullImage: registry.example.com/ts:custom
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].image
+          value: registry.example.com/ts:custom
+  - it: restarts the pod when the config changes
+    template: deployment.yaml
+    asserts:
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+  - it: mounts the api token only when a processor needs it
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+  - it: mounts the api token with k8sattributes
+    template: deployment.yaml
+    set:
+      k8sAttributes.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true

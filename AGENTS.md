@@ -12,46 +12,50 @@ consume them with a pinned version.
   chart nested as `charts/<chart>/<chart>/`.
 - `charts/<chart>/tests/`: helm-unittest suites (`*_test.yaml`) and the values
   files they use.
-- `.github/workflows/pr.yaml`: runs on every pull request to `main`; builds the
-  dependencies, lints and unit-tests the charts the PR changes (all charts when
-  the workflow itself changes).
-- `.github/workflows/release.yaml`: runs on push to `main` and publishes one
-  chart (see Rules).
-- `devenv.nix`: the same checks as Nix tasks (`helm:lint`, `helm:test`), for
-  people who use devenv.
+- `scripts/ci.nu`: the nushell code of the release (`release`, and `prepare`,
+  which the pre-bump hooks of `cog.toml` call). Only `release.yaml` and cog run it.
+- `.github/workflows/pr.yaml`: runs on every pull request to `main`; checks the
+  PR title as a Conventional Commit, then runs `devenv test`.
+- `.github/workflows/release.yaml`: runs on push to `main`; runs `devenv test`,
+  then releases every chart that the commits release (see Rules).
+- `cog.toml`: cocogitto in monorepo mode. Each chart is a package with its own
+  path, tag (`<chart>-v<version>`) and `CHANGELOG.md`.
+- `devenv.nix`: the tools (helm with helm-unittest, cog, nushell), the
+  `nu-lint` and `cog verify` hooks, the `enterTest` block that lints and
+  unit-tests every chart, and the tasks `ci:title` and `ci:release`.
 
 ## Checks
 
-Use Helm `v3.19.0`, the version the PR workflow pins (the release workflow
-does not pin Helm and installs the latest release, currently Helm 4), and the
-helm-unittest plugin `1.1.0`, the version both workflows install:
+Run the same check as CI:
 
 ```bash
-helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.1.0
+devenv test
 ```
 
-For every chart you change:
-
-```bash
-helm dependency build charts/<chart>   # only when Chart.yaml has dependencies
-helm lint charts/<chart>
-helm unittest charts/<chart>
-```
-
-All three must pass before opening a PR, and the `helm lint and unittest` check
-of the PR must be green. `base-chart` and `sequin` pull `valkey` (and
-`base-chart` also `rabbitmq`) from `oci://registry-1.docker.io/cloudpirates`;
+It builds the dependencies, lints and unit-tests every chart. It must pass
+before you open a PR, and the `helm lint and unittest` check of the PR must be
+green. `base-chart` and `sequin` pull `valkey` (and `base-chart` also
+`rabbitmq`) from `oci://registry-1.docker.io/cloudpirates`;
 the downloaded `charts/<chart>/charts/*.tgz` are ignored by git.
 
 ## Rules
 
-- Never edit `version` in `Chart.yaml` by hand: the release workflow bumps the
-  patch version, commits `chore: bump <chart> to <version> [skip ci]` to `main`
-  and tags `<chart>-v<version>`.
-- The commit subject on `main` decides which chart is published: `<chart>: ...`
-  or a Conventional Commit with the chart as scope, `<type>(<chart>): ...`
-  (e.g. `feat(base-chart): add probes`). Any other subject publishes nothing.
-  One chart per PR.
+- Never edit `version` in `Chart.yaml` by hand: cog writes it. The release
+  workflow commits `chore(version): <chart>-v<version> [skip ci]` to `main`,
+  writes `charts/<chart>/CHANGELOG.md` and tags `<chart>-v<version>`.
+- Every commit and every PR title is a Conventional Commit: `<type>(<scope>): ...`
+  with a type from `cog.toml` (`feat`, `fix`, `chore`, `docs`, `refactor`,
+  `test`, `revert`). The old `<chart>: ...` subject is rejected.
+- The changed files decide which chart is released, not the subject. A `feat`
+  or `fix` commit that touches `charts/<chart>/` releases that chart: `feat`
+  raises the minor version, `fix` the patch, and `!` or `BREAKING CHANGE` the
+  major. A `chore`, `docs`, `refactor` or `test` commit releases nothing. A
+  PR that touches two charts releases both.
+- Preview a release with `cog bump --package <chart> --auto --dry-run`, or list
+  each chart. `cog` needs a clean working tree.
+- A new chart needs an entry in `cog.toml` and a first tag
+  `<chart>-v<version>` that matches its `Chart.yaml`, because cog finds no
+  commits to bump without a tag.
 - A chart is a contract with every repository that uses it: keep changes
   backward compatible with the values they already set (new keys default to the
   current behavior), update the chart `README.md` and add helm-unittest cases in

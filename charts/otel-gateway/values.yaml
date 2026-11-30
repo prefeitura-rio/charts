@@ -1,0 +1,121 @@
+# -- Override the chart name.
+nameOverride: ""
+# -- Override the full name of the resources. The collector Service takes this name.
+fullnameOverride: ""
+
+collector:
+  image:
+    repository: otel/opentelemetry-collector-k8s
+    # -- Defaults to the chart appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # -- Replica count. One replica is enough, because the sidecar holds one tailnet node.
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 256Mi
+  # -- Percent of the memory limit at which the memory_limiter starts to refuse data.
+  memoryLimitPercentage: 80
+  memorySpikePercentage: 25
+  # -- Extra environment variables for the collector container.
+  extraEnv: []
+  # -- Extra pod annotations.
+  podAnnotations: {}
+  # -- Extra pod labels.
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+tailscale:
+  image:
+    # -- Full image reference. When set, repository and tag are ignored.
+    fullImage: ""
+    repository: tailscale/tailscale
+    # -- Tailscale version of the sidecar. Pin it, and keep it in step with the operators of the cluster.
+    tag: v1.102.3
+    pullPolicy: IfNotPresent
+  # -- Name of the node in the tailnet. Required.
+  hostname: ""
+  # -- Tags that the node advertises, comma separated. The OAuth client must be allowed to mint auth keys for them.
+  tags: tag:otel-client
+  authKey:
+    # -- Name of an existing Secret that holds the auth key. Use this or value.
+    existingSecret: ""
+    # -- Key of the auth key in the Secret.
+    key: TS_AUTHKEY
+    # -- Auth key as a value. The chart creates a Secret for it. Prefer existingSecret.
+    value: ""
+  # -- Port of the HTTP proxy that the sidecar opens on localhost. The collector sends its exports through it.
+  proxyPort: 1055
+  # -- Port of the sidecar health check.
+  healthPort: 9002
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 128Mi
+
+export:
+  # -- Host and port of the collector on the tailnet. Required. Use 4317 for grpc and 4318 for http.
+  endpoint: ""
+  # -- Wire protocol, grpc or http.
+  protocol: grpc
+  # -- Skip TLS to the tailnet collector. The tailnet already encrypts the traffic.
+  insecure: true
+  # -- Compression of the exports, gzip or none.
+  compression: gzip
+  # -- Signals that the gateway exports.
+  signals:
+    traces: true
+    metrics: true
+    logs: true
+  # -- Extra headers for the exporter.
+  headers: {}
+
+# -- Resource attributes that the gateway adds to every signal, for example k8s.cluster.name and deployment.environment.
+resourceAttributes: {}
+
+receivers:
+  otlp:
+    grpc:
+      enabled: true
+    http:
+      enabled: true
+  # -- Prometheus scrape jobs for the metrics pipeline, in the receiver scrape_configs format.
+  prometheusScrapeConfigs: []
+
+# -- Run the k8sattributes processor. It adds the pod, namespace and node names, and it needs a ClusterRole.
+k8sAttributes:
+  enabled: false
+
+# -- Collect cluster metrics with the k8s_cluster receiver. It needs a ClusterRole.
+clusterMetrics:
+  enabled: false
+
+# -- Extra collector config, merged over the generated config. Use it for processors, receivers and pipelines that the values do not cover.
+extraConfig: {}
+
+service:
+  type: ClusterIP
+  annotations: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # -- Mount the API token. The chart turns it on by itself when k8sAttributes or clusterMetrics is on.
+  automount: false
+
+networkPolicy:
+  enabled: false
+  # -- Namespaces whose pods may send OTLP to the gateway.
+  allowedNamespaces: []
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

@@ -3,22 +3,20 @@ name: Release Chart
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: release
   cancel-in-progress: false
 
-env:
-  REGISTRY: ghcr.io
-  REGISTRY_PREFIX: ghcr.io/${{ github.repository_owner }}/charts
-  HELM_UNITTEST_VERSION: "1.1.0"
+permissions:
+  contents: write
+  packages: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: write
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
 
     steps:
       - name: Checkout
@@ -26,173 +24,42 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Parse chart name from commit message
-        id: chart
-        run: |
-          COMMIT_MSG=$(git log -1 --pretty=%s)
-          echo "Commit: $COMMIT_MSG"
+      - name: Set up Nix
+        uses: cachix/install-nix-action@b85815f71a6de0ddee80b8a80a98d43f4bcc66c7 # v31
 
-          # Match "<chart-name>: ..." or "<type>(<chart-name>)!: ..." pattern
-          if [[ "$COMMIT_MSG" =~ ^\[skip\ ci\] ]] || [[ "$COMMIT_MSG" =~ ^chore:\ bump ]]; then
-            echo "Skipping CI commit"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+      - name: Install devenv
+        run: nix profile add nixpkgs#devenv
 
-          CHART_NAME=$(echo "$COMMIT_MSG" | grep -oP '^[a-z0-9_-]+(?=:)' || true)
+      - name: Lint and test the charts
+        run: devenv test
 
-          # Conventional Commits with the chart as scope, e.g. a squash merge
-          # titled "feat(base-chart): add probes [OPS-12] (#40)"
-          if [ -z "$CHART_NAME" ]; then
-            CHART_NAME=$(echo "$COMMIT_MSG" | grep -oP '^[a-z]+\(\K[a-z0-9_-]+(?=\)!?:)' || true)
-          fi
-
-          if [ -z "$CHART_NAME" ]; then
-            echo "No chart name found in commit message — skipping"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [ ! -d "charts/$CHART_NAME" ]; then
-            echo "Chart directory charts/$CHART_NAME not found — skipping"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "chart=$CHART_NAME" >> "$GITHUB_OUTPUT"
-          echo "skip=false" >> "$GITHUB_OUTPUT"
-
-      - name: Resolve chart directory
-        if: steps.chart.outputs.skip != 'true'
-        id: resolve
-        run: |
-          CHART=${{ steps.chart.outputs.chart }}
-          DIR="charts/$CHART"
-
-          # Some charts keep the application chart and library chart together
-          # under a nested directory, e.g. charts/kodus/kodus/.
-          if [ ! -f "$DIR/Chart.yaml" ] && [ -f "$DIR/$CHART/Chart.yaml" ]; then
-            DIR="$DIR/$CHART"
-          fi
-
-          echo "chart_dir=$DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Helm
-        if: steps.chart.outputs.skip != 'true'
-        uses: azure/setup-helm@v5
-
-      - name: Cache helm-unittest binary
-        if: steps.chart.outputs.skip != 'true'
-        id: cache-unittest
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/share/helm/plugins/helm-unittest
-          key: helm-unittest-${{ env.HELM_UNITTEST_VERSION }}-linux-amd64
-
-      - name: Install helm-unittest
-        if: steps.chart.outputs.skip != 'true' && steps.cache-unittest.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p "$(helm env HELM_PLUGINS)/helm-unittest"
-          curl -sSL "https://github.com/helm-unittest/helm-unittest/releases/download/v${{ env.HELM_UNITTEST_VERSION }}/helm-unittest-linux-amd64-${{ env.HELM_UNITTEST_VERSION }}.tgz" \
-            | tar -xz -C "$(helm env HELM_PLUGINS)/helm-unittest"
-
-      - name: Bump patch version
-        if: steps.chart.outputs.skip != 'true'
-        id: version
-        run: |
-          CHART=${{ steps.chart.outputs.chart }}
-          CHART_YAML="${{ steps.resolve.outputs.chart_dir }}/Chart.yaml"
-
-          CURRENT=$(yq eval '.version' "$CHART_YAML")
-          MAJOR=$(echo "$CURRENT" | cut -d. -f1)
-          MINOR=$(echo "$CURRENT" | cut -d. -f2)
-          PATCH=$(echo "$CURRENT" | cut -d. -f3)
-          NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
-
-          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=$CHART-v$NEW_VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Inject version into Chart.yaml
-        if: steps.chart.outputs.skip != 'true'
-        run: |
-          yq e '.version = strenv(VERSION)' -i "${{ steps.resolve.outputs.chart_dir }}/Chart.yaml"
+      - name: Log in to GHCR
+        run: devenv shell -- sh -c 'echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Login to GHCR
-        if: steps.chart.outputs.skip != 'true'
+      - name: Bump, package and publish the charts that the commits release
+        run: devenv tasks run ci:release
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
+
+      - name: Create the missing GitHub releases
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" \
-            | helm registry login ${{ env.REGISTRY }} \
-                -u ${{ github.actor }} \
-                --password-stdin
-
-      - name: Build chart dependencies
-        if: steps.chart.outputs.skip != 'true'
-        run: |
-          CHART_DIR="${{ steps.resolve.outputs.chart_dir }}"
-          if grep -q "^dependencies:" "$CHART_DIR/Chart.yaml"; then
-            helm dependency update "$CHART_DIR"
-          fi
-
-      - name: Test
-        if: steps.chart.outputs.skip != 'true'
-        run: helm unittest "${{ steps.resolve.outputs.chart_dir }}"
-
-      - name: Package
-        if: steps.chart.outputs.skip != 'true'
-        run: helm package "${{ steps.resolve.outputs.chart_dir }}" --destination ./packaged/
-
-      - name: Push to GHCR
-        if: steps.chart.outputs.skip != 'true'
-        run: |
-          helm push ./packaged/*.tgz oci://${{ env.REGISTRY_PREFIX }}
-
-      - name: Commit version bump and tag
-        if: steps.chart.outputs.skip != 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "${{ steps.resolve.outputs.chart_dir }}/Chart.yaml"
-          if [ -f "${{ steps.resolve.outputs.chart_dir }}/Chart.lock" ]; then
-            git add "${{ steps.resolve.outputs.chart_dir }}/Chart.lock"
-          fi
-          git commit -m "chore: bump ${{ steps.chart.outputs.chart }} to ${{ steps.version.outputs.version }} [skip ci]"
-          git tag ${{ steps.version.outputs.tag }}
-          git push origin HEAD:main
-          git push origin ${{ steps.version.outputs.tag }}
-
-      - name: Create GitHub release
-        if: steps.chart.outputs.skip != 'true'
+          set -euo pipefail
+          for notes in packaged/*.md; do
+            [ -f "$notes" ] || continue
+            tag=$(basename "$notes" .md)
+            chart=${tag%-v*}
+            version=${tag##*-v}
+            if gh release view "$tag" > /dev/null 2> /tmp/gh.err; then
+              echo "The release $tag exists."
+            elif grep -q "release not found" /tmp/gh.err; then
+              gh release create "$tag" --title "Release $tag" --notes-file "$notes" "packaged/$chart-$version.tgz"
+            else
+              cat /tmp/gh.err
+              exit 1
+            fi
+          done
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CHART: ${{ steps.chart.outputs.chart }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          PREV_TAG=$(git tag --sort=-v:refname | grep -E "^${CHART}-v" | sed -n '2p' || true)
-
-          gh release create "$TAG" \
-            --title "Release $TAG" \
-            ${PREV_TAG:+--notes-start-tag "$PREV_TAG"} \
-            --generate-notes \
-            --notes "## $CHART $TAG
-
-          ### Installation
-
-          \`\`\`bash
-          helm install my-release oci://${{ env.REGISTRY_PREFIX }}/$CHART --version $VERSION
-          \`\`\`
-
-          ### Pull
-
-          \`\`\`bash
-          helm pull oci://${{ env.REGISTRY_PREFIX }}/$CHART --version $VERSION
-          \`\`\`"
-
-      - name: Upload .tgz to GitHub release
-        if: steps.chart.outputs.skip != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: gh release upload "$TAG" ./packaged/*.tgz
