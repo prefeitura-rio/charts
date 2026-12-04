@@ -157,3 +157,58 @@ tests:
             requests:
               cpu: 25m
               memory: 64Mi
+
+  - it: "replication + sentinel + auth: the sentinel log does not print the passwords of sentinel.conf"
+    set:
+      valkey:
+        enabled: true
+        architecture: replication
+        replicaCount: 3
+        auth:
+          enabled: true
+          existingSecret: app-secrets
+          existingSecretPasswordKey: REDIS_PASSWORD
+        sentinel:
+          enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: sentinel
+      # sentinel.conf still gets the password, which Sentinel needs.
+      - matchRegex:
+          path: spec.template.spec.containers[1].command[2]
+          pattern: '(?m)^\s*sentinel auth-pass mymaster "\$\{VALKEY_PASSWORD\}"\n\s*requirepass "\$\{VALKEY_PASSWORD\}"$'
+      # Nothing writes sentinel.conf to stdout as it is.
+      - notMatchRegex:
+          path: spec.template.spec.containers[1].command[2]
+          pattern: '(?m)^\s*(cat|head|tail|more|less)\s+[^>|]*/tmp/sentinel\.conf'
+      # The config is printed only through the filter that masks auth-pass and requirepass.
+      - matchRegex:
+          path: spec.template.spec.containers[1].command[2]
+          pattern: '(?m)^\s*sed -E -e ''s/\^\(sentinel auth-pass \[\^ \]\+\) \.\*/\\1 \*\*\*\*/'' -e ''s/\^\(requirepass\) \.\*/\\1 \*\*\*\*/'' /tmp/sentinel\.conf'
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: VALKEY_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: app-secrets
+                key: REDIS_PASSWORD
+
+  - it: "replication + sentinel without auth: sentinel.conf has no password and is still printed"
+    set:
+      valkey:
+        enabled: true
+        architecture: replication
+        replicaCount: 3
+        auth:
+          enabled: false
+        sentinel:
+          enabled: true
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[1].command[2]
+          pattern: '(?m)^\s*(sentinel auth-pass|requirepass) '
+      - matchRegex:
+          path: spec.template.spec.containers[1].command[2]
+          pattern: '(?m)^\s*echo "Starting Sentinel with config:"\n(\s*#.*\n)*\s*sed -E .* /tmp/sentinel\.conf \|\| true\n\n\s*valkey-sentinel /tmp/sentinel\.conf$'

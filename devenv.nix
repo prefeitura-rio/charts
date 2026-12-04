@@ -16,7 +16,11 @@ in
     prettier = {
       enable = true;
       types = [ "yaml" ];
-      excludes = [ "templates/" ];
+      # vendor/ holds upstream chart copies, kept byte for byte as published.
+      excludes = [
+        "templates/"
+        "/vendor/"
+      ];
     };
     nu-lint = {
       enable = true;

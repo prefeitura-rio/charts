@@ -21,3 +21,5 @@
 .idea/
 *.tmproj
 .vscode/
+# Local copy of the valkey subchart (packaged as charts/valkey-*.tgz)
+vendor/
