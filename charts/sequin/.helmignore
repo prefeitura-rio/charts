@@ -23,3 +23,5 @@
 img/
 # Changelog
 CHANGELOG.md
+# Local copy of the valkey subchart (packaged as charts/valkey-*.tgz)
+vendor/

@@ -1,5 +1,5 @@
 # Helm chart dependencies
-charts/
+/charts/
 
 # IDE files
 .idea/

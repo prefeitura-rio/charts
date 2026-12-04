@@ -13,9 +13,12 @@ maintainers:
 dependencies:
   # Valkey sub-chart — same source used by base-chart (oci://registry-1.docker.io/cloudpirates).
   # Deployed in standalone mode. Sequin connects via externalRedis.host (redis.enabled=false path).
+  # Local copy of oci://registry-1.docker.io/cloudpirates/valkey 0.17.0 in
+  # vendor/valkey, changed only so the sentinel container does not print the
+  # passwords of sentinel.conf to the pod log (see README.md, "Valkey").
   - name: valkey
     version: "0.17.0"
-    repository: "oci://registry-1.docker.io/cloudpirates"
+    repository: "file://vendor/valkey"
     condition: valkey.enabled
     alias: valkey
 sources:
