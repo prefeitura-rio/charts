@@ -1,0 +1,159 @@
+suite: test valkey subchart
+templates:
+  - charts/valkey/templates/statefulset.yaml
+release:
+  name: app
+  namespace: app
+tests:
+  - it: "replication + sentinel + auth: every pod writes masterauth, also the one that starts as primary"
+    set:
+      valkey:
+        enabled: true
+        architecture: replication
+        replicaCount: 3
+        auth:
+          enabled: true
+          existingSecret: app-secrets
+          existingSecretPasswordKey: REDIS_PASSWORD
+        sentinel:
+          enabled: true
+    asserts:
+      - isKind:
+          of: StatefulSet
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: valkey-init
+      # The unconditional block runs after the primary/replica branches, so the
+      # pod that starts as primary (pod-0, or the master Sentinel reports) also
+      # gets masterauth and can PSYNC after Sentinel demotes it.
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].command[2]
+          pattern: '(?s)echo "replica-read-only yes" >> /tmp/valkey/valkey\.conf\n\s*# IMPORTANT: Always add masterauth for non-standalone architectures.*echo "masterauth \$\{VALKEY_PASSWORD\}" >> /tmp/valkey/valkey\.conf\n\s*# Add user provided settings'
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: VALKEY_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: app-secrets
+                key: REDIS_PASSWORD
+
+  - it: "replication without sentinel + auth: pod-0 also writes masterauth"
+    set:
+      valkey:
+        enabled: true
+        architecture: replication
+        replicaCount: 2
+        auth:
+          enabled: true
+          existingSecret: app-secrets
+          existingSecretPasswordKey: REDIS_PASSWORD
+        sentinel:
+          enabled: false
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].command[2]
+          pattern: '(?s)echo "Pod-0: Configuring as master"\n\s*fi\n\s*# IMPORTANT.*# Authentication for replication \(required for failover scenarios\)" >> /tmp/valkey/valkey\.conf\n\s*echo "masterauth \$\{VALKEY_PASSWORD\}" >> /tmp/valkey/valkey\.conf'
+
+  - it: "replication + sentinel without auth: no masterauth is written"
+    set:
+      valkey:
+        enabled: true
+        architecture: replication
+        replicaCount: 3
+        auth:
+          enabled: false
+        sentinel:
+          enabled: true
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.initContainers[0].command[2]
+          pattern: 'echo "masterauth '
+
+  - it: "standalone (base-chart default): no init container"
+    set:
+      valkey:
+        enabled: true
+        auth:
+          enabled: true
+          existingSecret: app-secrets
+          existingSecretPasswordKey: REDIS_PASSWORD
+    asserts:
+      - isNull:
+          path: spec.template.spec.initContainers
+
+  - it: "keeps the resources defaults of valkey 0.17.0 when the values do not set them"
+    set:
+      valkey:
+        enabled: true
+        architecture: replication
+        replicaCount: 3
+        auth:
+          enabled: true
+          existingSecret: app-secrets
+          existingSecretPasswordKey: REDIS_PASSWORD
+        sentinel:
+          enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].resources
+          value:
+            limits:
+              cpu: 50m
+              memory: 128Mi
+            requests:
+              cpu: 25m
+              memory: 64Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            limits:
+              memory: 64Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: sentinel
+      - equal:
+          path: spec.template.spec.containers[1].resources
+          value:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 25m
+              memory: 64Mi
+
+  - it: "values set by consumers still override the resources defaults"
+    set:
+      valkey:
+        enabled: true
+        architecture: replication
+        replicaCount: 3
+        sentinel:
+          enabled: true
+          resources:
+            limits:
+              memory: 256Mi
+        resources:
+          limits:
+            memory: 1Gi
+          requests:
+            memory: 512Mi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            limits:
+              memory: 1Gi
+            requests:
+              cpu: 10m
+              memory: 512Mi
+      - equal:
+          path: spec.template.spec.containers[1].resources
+          value:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 25m
+              memory: 64Mi

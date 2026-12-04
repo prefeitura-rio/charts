@@ -9,7 +9,7 @@ dependencies:
   # Valkey - Cache (Redis-compatible)
   # https://github.com/cloudpirates/helm-charts/tree/main/charts/valkey
   - name: valkey
-    version: "0.17.0"
+    version: "0.22.1"
     repository: "oci://registry-1.docker.io/cloudpirates"
     condition: valkey.enabled
     alias: valkey
