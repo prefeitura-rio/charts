@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## base-chart-v2.4.22 - 2026-12-04
+#### Fixes
+- (**base-chart**) mask the valkey sentinel passwords in the pod log [OPS-614] (#24) - (a95ad7d) - esteira-iplan[bot], *esteira-iplan[bot]*
+
+- - -
+
 ## base-chart-v2.4.21 - 2026-12-04
 #### Fixes
 - (**base-chart**) set valkey masterauth on every pod in replication (#23) - (f2a7565) - esteira-iplan[bot], *esteira-iplan[bot]*

@@ -34,10 +34,11 @@ devenv test
 
 It builds the dependencies, lints and unit-tests every chart. It must pass
 before you open a PR, and the `helm lint and unittest` check of the PR must be
-green. `base-chart` pulls `valkey` and `rabbitmq` from
-`oci://registry-1.docker.io/cloudpirates`; `sequin` packages its `valkey` from
-`charts/sequin/vendor/valkey`, a patched copy of the upstream package (see its
-`README.md`). The built `charts/<chart>/charts/*.tgz` are ignored by git.
+green. `base-chart` pulls `rabbitmq` from
+`oci://registry-1.docker.io/cloudpirates`; `base-chart` and `sequin` package
+their `valkey` from `charts/<chart>/vendor/valkey`, patched copies of the
+upstream package (see each chart's `README.md`). The built
+`charts/<chart>/charts/*.tgz` are ignored by git.
 
 ## Rules
 
