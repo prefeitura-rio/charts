@@ -1180,6 +1180,10 @@ cronjobs: {}
 #   - A repetição é mínima (uma linha) e torna o config explícito
 #
 # Se você não tiver REDIS_PASSWORD no Infisical, use auth.enabled: false
+#
+# Com architecture: replication e auth.enabled: true, todo pod grava masterauth
+# no valkey.conf, também o que nasce primário, para replicar depois de um
+# failover do Sentinel (valkey >= 0.22.1).
 valkey:
   enabled: false
   architecture: standalone
@@ -1187,10 +1191,32 @@ valkey:
   persistence:
     enabled: true
     size: 8Gi
+  # Padrões de resources do subchart valkey 0.17.0, que o 0.22 deixou vazios:
+  # mantidos para quem não os define não mudar de comportamento.
+  resources:
+    limits:
+      memory: 64Mi
+    requests:
+      cpu: 10m
+      memory: 64Mi
+  initContainer:
+    resources:
+      limits:
+        cpu: 50m
+        memory: 128Mi
+      requests:
+        cpu: 25m
+        memory: 64Mi
   sentinel:
     enabled: false
     port: 26379
     masterName: mymaster
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        cpu: 25m
+        memory: 64Mi
 
 # RabbitMQ (Message Queue)
 # When enabled, the following environment variables are automatically injected:
