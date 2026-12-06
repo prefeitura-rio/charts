@@ -1085,14 +1085,24 @@ flux:
     # Habilita criação de ImageUpdateAutomation
     enabled: true
     interval: "1m"
+    # GitRepository usado pelo ImageUpdateAutomation (vazio usa o nome do namespace)
+    sourceRef:
+      name: ""
+    # Seletor opcional de ImagePolicies (omitido se vazio)
+    policySelector: {}
     git:
       branch: "main"
+      # Branch de destino do push; vazio usa o mesmo valor de git.branch
+      # Útil em repositórios com branch padrão protegida (ex: branch: "main", pushBranch: "flux/prod")
+      pushBranch: ""
       commit:
         author:
           name: "fluxcdbot"
           email: "fluxcdbot@users.noreply.github.com"
         # O Helm precisa do quote para não interpretar as chaves do Go template do Flux
         messageTemplate: "{{range .Changed.Changes}}{{print .OldValue}} -> {{println .NewValue}}{{end}}"
+    # Configuração opcional de spec.update (ex: { path: "./k8s/prod", strategy: "Setters" })
+    update: {}
 
 # CronJobs - tarefas agendadas
 # Mais informações: https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
