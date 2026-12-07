@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## base-chart-v2.5.0 - 2026-12-07
+#### Features
+- (**base-chart**) support separate push branch and sourceRef in ImageUpdateAutomation (#26) - (bdcf3de) - Rayssa de Almeida
+
+- - -
+
 ## base-chart-v2.4.22 - 2026-12-04
 #### Fixes
 - (**base-chart**) mask the valkey sentinel passwords in the pod log [OPS-614] (#24) - (a95ad7d) - esteira-iplan[bot], *esteira-iplan[bot]*
