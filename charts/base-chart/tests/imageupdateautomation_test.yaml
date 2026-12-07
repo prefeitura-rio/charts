@@ -1,0 +1,85 @@
+suite: test Flux image update automation
+templates:
+  - imageupdateautomation.yaml
+tests:
+  - it: should default sourceRef to release namespace and push to checkout branch
+    release:
+      name: my-app
+      namespace: my-namespace
+    asserts:
+      - isKind:
+          of: ImageUpdateAutomation
+      - equal:
+          path: spec.sourceRef.kind
+          value: GitRepository
+      - equal:
+          path: spec.sourceRef.name
+          value: my-namespace
+      - equal:
+          path: spec.git.checkout.ref.branch
+          value: main
+      - equal:
+          path: spec.git.push.branch
+          value: main
+      - notExists:
+          path: spec.update
+      - notExists:
+          path: spec.policySelector
+
+  - it: should fall back push branch to custom git.branch when pushBranch is unset
+    set:
+      flux.imageUpdateOverwrite.git.branch: staging
+    asserts:
+      - equal:
+          path: spec.git.checkout.ref.branch
+          value: staging
+      - equal:
+          path: spec.git.push.branch
+          value: staging
+
+  - it: should support separate pushBranch, custom sourceRef, update and policySelector for protected branches
+    release:
+      name: my-app
+      namespace: my-namespace
+    set:
+      flux.imageUpdateOverwrite.sourceRef.name: my-app-write
+      flux.imageUpdateOverwrite.git.branch: main
+      flux.imageUpdateOverwrite.git.pushBranch: flux/prod
+      flux.imageUpdateOverwrite.git.commit.author.name: Flux Image Automation
+      flux.imageUpdateOverwrite.git.commit.author.email: project_1_bot_abc@noreply.git.iplan.rio
+      flux.imageUpdateOverwrite.update.path: ./k8s/prod
+      flux.imageUpdateOverwrite.update.strategy: Setters
+      flux.imageUpdateOverwrite.policySelector.matchLabels:
+        app.kubernetes.io/instance: my-app
+    asserts:
+      - equal:
+          path: spec.sourceRef.name
+          value: my-app-write
+      - equal:
+          path: spec.git.checkout.ref.branch
+          value: main
+      - equal:
+          path: spec.git.push.branch
+          value: flux/prod
+      - equal:
+          path: spec.git.commit.author.name
+          value: Flux Image Automation
+      - equal:
+          path: spec.git.commit.author.email
+          value: project_1_bot_abc@noreply.git.iplan.rio
+      - equal:
+          path: spec.update.path
+          value: ./k8s/prod
+      - equal:
+          path: spec.update.strategy
+          value: Setters
+      - equal:
+          path: spec.policySelector.matchLabels["app.kubernetes.io/instance"]
+          value: my-app
+
+  - it: should not render when imageUpdateOverwrite is disabled
+    set:
+      flux.imageUpdateOverwrite.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

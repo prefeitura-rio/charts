@@ -2,7 +2,13 @@
 {{- $fullName := include "base-chart.fullname" . }}
 {{- $labels := include "base-chart.labels" . }}
 {{- $namespace := default .Release.Namespace }}
-{{- $name := default .Release.Name }}
+{{- $iua := .Values.flux.imageUpdateOverwrite }}
+{{- $sourceRefName := dig "sourceRef" "name" "" $iua | default $namespace }}
+{{- $checkoutBranch := dig "git" "branch" "main" $iua | default "main" }}
+{{- $pushBranch := dig "git" "pushBranch" "" $iua | default $checkoutBranch }}
+{{- $authorEmail := dig "git" "commit" "author" "email" "fluxcdbot@users.noreply.github.com" $iua | default "fluxcdbot@users.noreply.github.com" }}
+{{- $authorName := dig "git" "commit" "author" "name" "fluxcdbot" $iua | default "fluxcdbot" }}
+{{- $messageTemplate := dig "git" "commit" "messageTemplate" "chore(image): update to {{range .Updated.Images}}{{println .}}{{end}}" $iua | default "chore(image): update to {{range .Updated.Images}}{{println .}}{{end}}" }}
 ---
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
@@ -12,20 +18,28 @@ metadata:
   labels:
   {{- $labels | nindent 4 }}
 spec:
-  interval: {{ .Values.flux.imageUpdateOverwrite.interval | default "1m" }}
+  interval: {{ $iua.interval | default "1m" }}
   sourceRef:
     kind: GitRepository
-    name: {{ $namespace }}
+    name: {{ $sourceRefName }}
+  {{- with $iua.policySelector }}
+  policySelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 
   git:
     checkout:
       ref:
-        branch: {{ .Values.flux.imageUpdateOverwrite.git.branch | default "main" }}
+        branch: {{ $checkoutBranch }}
     commit:
       author:
-        email: {{ .Values.flux.imageUpdateOverwrite.git.commit.author.email | default "fluxcdbot@users.noreply.github.com" }}
-        name: {{ .Values.flux.imageUpdateOverwrite.git.commit.author.name | default "fluxcdbot" }}
-      messageTemplate: {{ .Values.flux.imageUpdateOverwrite.git.commit.messageTemplate | default "chore(image): update to {{range .Updated.Images}}{{println .}}{{end}}" | quote }}
+        email: {{ $authorEmail }}
+        name: {{ $authorName }}
+      messageTemplate: {{ $messageTemplate | quote }}
     push:
-      branch: {{ .Values.flux.imageUpdateOverwrite.git.branch | default "main" }}
+      branch: {{ $pushBranch }}
+  {{- with $iua.update }}
+  update:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end }}
