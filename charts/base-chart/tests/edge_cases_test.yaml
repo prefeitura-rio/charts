@@ -34,7 +34,7 @@ tests:
           of: ScaledObject
       - equal:
           path: spec.triggers[0].metadata.serverAddress
-          value: http://prometheus-server.istio-system.svc.cluster.local:9090
+          value: http://victoria-metrics-victoria-metrics-single-server.istio-system.svc.cluster.local:8428
       - equal:
           path: spec.triggers[0].metadata.threshold
           value: "100"
