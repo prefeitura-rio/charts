@@ -389,8 +389,8 @@ autoscaling:
 
     # Triggers para autoscaling
     # Smart defaults para Prometheus:
-    #   - serverAddress: http://prometheus-server.istio-system.svc.cluster.local:9090
-    #   - query: sum(rate(istio_requests_total{destination_app="<fullname>"}[2m]))
+    #   - serverAddress: http://victoria-metrics-victoria-metrics-single-server.istio-system.svc.cluster.local:8428
+    #   - query: sum(rate(istio_requests_total{destination_workload="<fullname>",destination_workload_namespace="<namespace do release>"}[2m]))
     #   - threshold: "100"
     #   - metricName: istio_requests_total
     triggers: []

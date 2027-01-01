@@ -40,9 +40,9 @@ spec:
       metadata:
         {{- if eq .type "prometheus" }}
         {{- /* Smart defaults for Prometheus triggers */ -}}
-        {{- $defaultServer := "http://prometheus-server.istio-system.svc.cluster.local:9090" -}}
+        {{- $defaultServer := "http://victoria-metrics-victoria-metrics-single-server.istio-system.svc.cluster.local:8428" -}}
         {{- $metadata := .metadata | default dict -}}
-        {{- $query := $metadata.query | default (printf "sum(rate(istio_requests_total{destination_app=\"%s\"}[2m]))" $fullName) }}
+        {{- $query := $metadata.query | default (printf "sum(rate(istio_requests_total{destination_workload=\"%s\",destination_workload_namespace=\"%s\"}[2m]))" $fullName $.Release.Namespace) }}
         serverAddress: {{ $metadata.serverAddress | default $defaultServer }}
         metricName: {{ $metadata.metricName | default "istio_requests_total" }}
         threshold: {{ $metadata.threshold | default "100" | quote }}

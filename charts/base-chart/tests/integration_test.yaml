@@ -114,7 +114,7 @@ tests:
       - template: scaledobject.yaml
         matchRegex:
           path: spec.triggers[0].metadata.serverAddress
-          pattern: prometheus.*9090
+          pattern: victoria-metrics.*8428
 
   - it: "scenario: worker with RabbitMQ"
     templates:
